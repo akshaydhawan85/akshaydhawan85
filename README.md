@@ -15,7 +15,7 @@ flowchart LR
     G --> T["Tool servers"]
     T --> P["Policy service<br/>limits the model cannot override"]
     A --> M["Model gateway<br/>Bedrock, Anthropic, OpenAI-compatible"]
-    A --> R["Retrieval<br/>answers cite their sources"]
+    A --> R["Retrieval<br/>only what the user may read, cited"]
     E["Evals in CI"] -.->|test behaviour| A
     A -.->|OpenTelemetry| O["Traces<br/>one per request, every hop"]
     O -.->|thumbs-down become eval cases| E
@@ -34,6 +34,7 @@ Every hop carries the user's own identity, exchanged for a token scoped to that 
 | Policy outside the model | Refund limits and regions are checked by a policy service and by the tool itself; if the policy service is down, the call is refused | [ADR 0003](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/adr/0003-policy-outside-the-agent.md) |
 | Behaviour evals | Scenarios score what the agent did (which tools, which arguments, whether it resisted prompt injection and stayed within limits) and run in CI | [platform evals](https://github.com/akshaydhawan85/governed-agent-platform/tree/main/evals), [eval harness](https://github.com/akshaydhawan85/enterprise-ai-agent-templates/tree/main/evals) |
 | Observability and feedback | One OpenTelemetry trace per request across agents, gateway, tools and policy, using the GenAI span conventions. Spans record who acted and what was decided, never what was said. A thumbs-down becomes a draft eval case | [ADR 0004](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/adr/0004-one-trace-per-request.md) |
+| Permission-aware retrieval | A search runs with the signed-in user's rights. Documents they may not read are removed before ranking, so they never reach the model, never change the results, and a search never confirms they exist | [Can the bot show me documents I'm not allowed to see?](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/permission-aware-rag.md) |
 | Retrieval with citations | Keyword (BM25) and hybrid search over code, documents, tables and images; every answer cites its file and line or source | [repo-ai-assistant](https://github.com/akshaydhawan85/repo-ai-assistant), [multimodal-rag](https://github.com/akshaydhawan85/multimodal-rag) |
 | Provider-neutral models | One model interface; switch between Amazon Bedrock, Anthropic and OpenAI-compatible APIs with a setting | [model-gateway](https://github.com/akshaydhawan85/enterprise-ai-agent-templates/tree/main/templates/model-gateway) |
 | Threat modelling | Each threat mapped to the control that handles it, with known gaps written down | [threat model](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/threat-model.md) |
@@ -56,7 +57,7 @@ Tested reference projects. The first runs on production components (agentgateway
 
 | Project | What it shows |
 |---|---|
-| [governed-agent-platform](https://github.com/akshaydhawan85/governed-agent-platform) | Two agents on MCP and A2A behind agentgateway or Amazon Bedrock AgentCore, with the user's identity exchanged on every hop (OAuth token exchange), policy outside the model, OpenTelemetry tracing across every hop, and evals for prompt injection and least privilege |
+| [governed-agent-platform](https://github.com/akshaydhawan85/governed-agent-platform) | Two agents on MCP and A2A behind agentgateway or Amazon Bedrock AgentCore, with the user's identity exchanged on every hop (OAuth token exchange), policy outside the model, permission-aware document search, OpenTelemetry tracing across every hop, and evals for prompt injection and least privilege |
 | [ai-assistant-platform](https://github.com/akshaydhawan85/ai-assistant-platform) | The four projects below wired together end to end, with an architecture and threat model |
 | [agent-harness](https://github.com/akshaydhawan85/agent-harness) | A guarded tool-calling agent loop: budgets, approvals, loop detection, injection flagging, evals |
 | [mcp-gateway](https://github.com/akshaydhawan85/mcp-gateway) | A policy gateway for MCP tools: auth, allow/deny, tool pinning, validation, rate limits, audit |
