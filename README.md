@@ -58,6 +58,7 @@ I put frameworks and managed services (for example Strands Agents, CrewAI, agent
 6. **What stops a runaway agent?** Budgets, loop detection and human approval for consequential actions.
 7. **How does it fail?** When a dependency is down, it should refuse, not allow.
 8. **How do prompt and model changes ship?** Like code: behind an eval gate with a baseline, so a regression blocks the release.
+9. **Can I check an answer against what the tools returned?** If the framework can't tie each fact to a tool result, a confident wrong answer looks the same as a right one.
 
 ## Open-source work
 
