@@ -16,7 +16,7 @@ flowchart LR
     T --> P["Policy service<br/>limits the model cannot override"]
     A --> M["Model gateway<br/>Bedrock, Anthropic, OpenAI-compatible"]
     A --> R["Retrieval<br/>only what the user may read, cited"]
-    E["Evals in CI"] -.->|test behaviour| A
+    E["Eval gate in CI<br/>a change ships only if it passes"] -.->|test behaviour| A
     A -.->|OpenTelemetry| O["Traces<br/>one per request, every hop"]
     O -.->|thumbs-down become eval cases| E
 ```
@@ -29,13 +29,20 @@ Every hop carries the user's own identity, exchanged for a token scoped to that 
 |---|---|---|
 | Guarded agent loop | Step, time and token budgets, human approval for risky tools, loop detection, checkpoint and resume | [agent-harness](https://github.com/akshaydhawan85/agent-harness) |
 | Tool access through MCP | A gateway authenticates the caller, applies allow/deny rules, pins tool definitions so a changed tool is refused, validates arguments, rate-limits and logs every call | [mcp-gateway](https://github.com/akshaydhawan85/mcp-gateway) |
-| Agent-to-agent delegation (A2A) | A concierge agent hands refunds to a specialist agent over A2A instead of doing everything in one prompt | [governed-agent-platform](https://github.com/akshaydhawan85/governed-agent-platform) |
+| Agent-to-agent delegation (A2A 1.0) | The concierge discovers specialists with the user's own token, so an agent the user may not see never becomes a tool. Delegation is limited in depth, count and time, and running tasks are cancelled on timeout or disconnect | [verified delegation](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/multi-agent.md) |
+| Answers checked against tool results | A specialist's fact counts only if the tool it cites succeeded and the value appears in that result; otherwise confidence drops. This is checked in code, not by the model | [verified delegation](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/multi-agent.md) |
 | Identity on every hop | OAuth 2.0 token exchange (RFC 8693): each service receives a token for itself that still names the signed-in user | [ADR 0002](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/adr/0002-identity-propagation-token-exchange.md) |
+| Who acted for whom | Each token carries the full delegation chain (user → concierge → specialist), and every tool call passes five authorization layers that can only narrow: channel, consent, the agent's frozen scope, tool policy, data rows | [identity and authorization](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/identity-and-authz.md) |
 | Policy outside the model | Refund limits and regions are checked by a policy service and by the tool itself; if the policy service is down, the call is refused | [ADR 0003](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/adr/0003-policy-outside-the-agent.md) |
 | Behaviour evals | Scenarios score what the agent did (which tools, which arguments, whether it resisted prompt injection and stayed within limits) and run in CI | [platform evals](https://github.com/akshaydhawan85/governed-agent-platform/tree/main/evals), [eval harness](https://github.com/akshaydhawan85/enterprise-ai-agent-templates/tree/main/evals) |
+| Eval-gated releases | Prompt, model and guardrail changes ship only if the gate passes. Critical cases must pass every trial, the LLM judge is trusted only when it agrees with labelled answers, fairness is tested on paired cases, and a fallback model needs a passing parity record. Mutation tests prove each check can fail | [eval gate](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/evals.md) |
+| Guardrails and model resilience | Guards on input, tool results and output (confidential-text leaks, other customers' data, planted canaries); a circuit breaker and per-tenant token budget on every model call | [guardrails](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/guardrails.md) |
+| Privacy by design | Consent by purpose, data export and erasure requests, and an audit trail that keeps no conversation content | [privacy](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/privacy.md) |
 | Observability and feedback | One OpenTelemetry trace per request across agents, gateway, tools and policy, using the GenAI span conventions. Spans record who acted and what was decided, never what was said. A thumbs-down becomes a draft eval case | [ADR 0004](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/adr/0004-one-trace-per-request.md) |
 | Permission-aware retrieval | A search runs with the signed-in user's rights. Documents they may not read are removed before ranking, so they never reach the model, never change the results, and a search never confirms they exist | [Can the bot show me documents I'm not allowed to see?](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/permission-aware-rag.md) |
 | Retrieval with citations | Keyword (BM25) and hybrid search over code, documents, tables and images; every answer cites its file and line or source | [repo-ai-assistant](https://github.com/akshaydhawan85/repo-ai-assistant), [multimodal-rag](https://github.com/akshaydhawan85/multimodal-rag) |
+| Interactive apps inside the chat | MCP Apps: a tool returns a view that renders in the chat client, runs a background job and hands out signed, single-use download links tied to the user | [mcp-app template](https://github.com/akshaydhawan85/enterprise-ai-agent-templates/tree/main/templates/mcp-app) |
+| Rolling out coding agents safely | A Claude Code plugin marketplace: a guard hook that parses shell commands and blocks force pushes, secret reads and `curl \| bash`; engineering standards with rule IDs; role agents matched to model tiers | [agentic-sdlc-kit](https://github.com/akshaydhawan85/agentic-sdlc-kit) |
 | Provider-neutral models | One model interface; switch between Amazon Bedrock, Anthropic and OpenAI-compatible APIs with a setting | [model-gateway](https://github.com/akshaydhawan85/enterprise-ai-agent-templates/tree/main/templates/model-gateway) |
 | Threat modelling | Each threat mapped to the control that handles it, with known gaps written down | [threat model](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/threat-model.md) |
 
@@ -50,6 +57,7 @@ I put frameworks and managed services (for example Strands Agents, CrewAI, agent
 5. **What do I see when it goes wrong?** One trace across every agent and tool, and an audit record per decision that links to it, without copying customer conversations into the traces.
 6. **What stops a runaway agent?** Budgets, loop detection and human approval for consequential actions.
 7. **How does it fail?** When a dependency is down, it should refuse, not allow.
+8. **How do prompt and model changes ship?** Like code: behind an eval gate with a baseline, so a regression blocks the release.
 
 ## Open-source work
 
@@ -57,13 +65,14 @@ Tested reference projects. The first runs on production components (agentgateway
 
 | Project | What it shows |
 |---|---|
-| [governed-agent-platform](https://github.com/akshaydhawan85/governed-agent-platform) | Two agents on MCP and A2A behind agentgateway or Amazon Bedrock AgentCore, with the user's identity exchanged on every hop (OAuth token exchange), policy outside the model, permission-aware document search, OpenTelemetry tracing across every hop, and evals for prompt injection and least privilege |
+| [governed-agent-platform](https://github.com/akshaydhawan85/governed-agent-platform) | Agents on MCP and A2A 1.0 behind agentgateway or Amazon Bedrock AgentCore: the user's identity and delegation chain on every hop, five narrowing authorization layers, answers checked against tool results, guardrails, consent and erasure, permission-aware search, one trace per request, and eval-gated releases. 356 tests |
+| [agentic-sdlc-kit](https://github.com/akshaydhawan85/agentic-sdlc-kit) | Claude Code plugins for rolling coding agents out to a team: a shell-parsing guard hook (376 tests), 44 engineering standards with rule IDs, 7 role agents on model tiers, and the same rules exported for Cursor and Codex |
 | [ai-assistant-platform](https://github.com/akshaydhawan85/ai-assistant-platform) | The four projects below wired together end to end, with an architecture and threat model |
 | [agent-harness](https://github.com/akshaydhawan85/agent-harness) | A guarded tool-calling agent loop: budgets, approvals, loop detection, injection flagging, evals |
 | [mcp-gateway](https://github.com/akshaydhawan85/mcp-gateway) | A policy gateway for MCP tools: auth, allow/deny, tool pinning, validation, rate limits, audit |
 | [repo-ai-assistant](https://github.com/akshaydhawan85/repo-ai-assistant) | Ask questions about a codebase and get answers cited to file and line |
 | [multimodal-rag](https://github.com/akshaydhawan85/multimodal-rag) | Cited search over text, tables and images with hybrid retrieval |
-| [enterprise-ai-agent-templates](https://github.com/akshaydhawan85/enterprise-ai-agent-templates) | A few example agents, reusable templates, a model gateway and an eval harness |
+| [enterprise-ai-agent-templates](https://github.com/akshaydhawan85/enterprise-ai-agent-templates) | Example agents, reusable templates (A2A agent, MCP server, MCP App, model gateway), and an eval harness |
 
 ## Connect
 
