@@ -41,6 +41,8 @@ Every hop carries the user's own identity, exchanged for a token scoped to that 
 | Observability and feedback | One OpenTelemetry trace per request across agents, gateway, tools and policy, using the GenAI span conventions. Spans record who acted and what was decided, never what was said. A thumbs-down becomes a draft eval case | [ADR 0004](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/adr/0004-one-trace-per-request.md) |
 | Permission-aware retrieval | A search runs with the signed-in user's rights. Documents they may not read are removed before ranking, so they never reach the model, never change the results, and a search never confirms they exist | [Can the bot show me documents I'm not allowed to see?](https://github.com/akshaydhawan85/governed-agent-platform/blob/main/docs/permission-aware-rag.md) |
 | Retrieval with citations | Keyword (BM25) and hybrid search over code, documents, tables and images; every answer cites its file and line or source | [repo-ai-assistant](https://github.com/akshaydhawan85/repo-ai-assistant), [multimodal-rag](https://github.com/akshaydhawan85/multimodal-rag) |
+| Signing in AI clients as the user | An OAuth 2.1 server and MCP gateway: Claude, ChatGPT and IDE agents connect to internal MCP servers with the user's identity (PKCE, dynamic client registration, resource indicators). Tools are filtered per user, and the user's real IdP tokens never leave the gateway | [mcp-oauth-gateway](https://github.com/akshaydhawan85/mcp-oauth-gateway) |
+| Embedding an agent in an existing product | A drop-in chat component and server. Replies stream over a numbered event log, so they survive dropped connections, restarts and several replicas. The agent acts on the page only within an allowlist the host sets, checked live, and a submit waits for the user | [embedded-agent-kit](https://github.com/akshaydhawan85/embedded-agent-kit) |
 | Interactive apps inside the chat | MCP Apps: a tool returns a view that renders in the chat client, runs a background job and hands out signed, single-use download links tied to the user | [mcp-app template](https://github.com/akshaydhawan85/enterprise-ai-agent-templates/tree/main/templates/mcp-app) |
 | Rolling out coding agents safely | A Claude Code plugin marketplace: a guard hook that parses shell commands and blocks force pushes, secret reads and `curl \| bash`; engineering standards with rule IDs; role agents matched to model tiers | [agentic-sdlc-kit](https://github.com/akshaydhawan85/agentic-sdlc-kit) |
 | Provider-neutral models | One model interface; switch between Amazon Bedrock, Anthropic and OpenAI-compatible APIs with a setting | [model-gateway](https://github.com/akshaydhawan85/enterprise-ai-agent-templates/tree/main/templates/model-gateway) |
@@ -62,18 +64,27 @@ I put frameworks and managed services (for example Strands Agents, CrewAI, agent
 
 ## Open-source work
 
-Tested reference projects. The first runs on production components (agentgateway, Amazon Bedrock AgentCore); the rest are small and mostly dependency-free. Every project runs its tests in CI on every push.
+Tested reference projects. Every project runs its tests in CI on every push.
+
+**Production patterns (start here)**
 
 | Project | What it shows |
 |---|---|
-| [governed-agent-platform](https://github.com/akshaydhawan85/governed-agent-platform) | Agents on MCP and A2A 1.0 behind agentgateway or Amazon Bedrock AgentCore: the user's identity and delegation chain on every hop, five narrowing authorization layers, answers checked against tool results, guardrails, consent and erasure, permission-aware search, one trace per request, and eval-gated releases. 356 tests |
+| [governed-agent-platform](https://github.com/akshaydhawan85/governed-agent-platform) | Agents on MCP and A2A 1.0 behind agentgateway or Amazon Bedrock AgentCore: the user's identity and delegation chain on every hop, five narrowing authorization layers, answers checked against tool results, guardrails, consent and erasure, permission-aware search, one trace per request, and eval-gated releases. Python, 356 tests |
+| [mcp-oauth-gateway](https://github.com/akshaydhawan85/mcp-oauth-gateway) | OAuth 2.1 authorization server and MCP gateway: AI clients reach internal MCP servers as the signed-in user, even when the company IdP lacks dynamic client registration. Refresh rotation with reuse detection, sealed upstream tokens, per-user tool filtering, token exchange. TypeScript, 132 tests including an end-to-end run with the official MCP SDK client |
+| [embedded-agent-kit](https://github.com/akshaydhawan85/embedded-agent-kit) | A `<agent-chat>` web component and server for putting an agent inside an existing product: a versioned streaming protocol, resumable turns across replicas, fencing and idempotency, and page actions checked against a host allowlist. TypeScript, React, Redis, 155 tests plus a browser smoke test |
 | [agentic-sdlc-kit](https://github.com/akshaydhawan85/agentic-sdlc-kit) | Claude Code plugins for rolling coding agents out to a team: a shell-parsing guard hook (376 tests), 44 engineering standards with rule IDs, 7 role agents on model tiers, and the same rules exported for Cursor and Codex |
-| [ai-assistant-platform](https://github.com/akshaydhawan85/ai-assistant-platform) | The four projects below wired together end to end, with an architecture and threat model |
-| [agent-harness](https://github.com/akshaydhawan85/agent-harness) | A guarded tool-calling agent loop: budgets, approvals, loop detection, injection flagging, evals |
+
+**Building blocks**
+
+| Project | What it shows |
+|---|---|
 | [mcp-gateway](https://github.com/akshaydhawan85/mcp-gateway) | A policy gateway for MCP tools: auth, allow/deny, tool pinning, validation, rate limits, audit |
+| [agent-harness](https://github.com/akshaydhawan85/agent-harness) | A guarded tool-calling agent loop: budgets, approvals, loop detection, injection flagging, evals |
+| [enterprise-ai-agent-templates](https://github.com/akshaydhawan85/enterprise-ai-agent-templates) | Example agents, reusable templates (A2A agent, MCP server, MCP App, model gateway), and an eval harness |
+| [ai-assistant-platform](https://github.com/akshaydhawan85/ai-assistant-platform) | The harness, gateway and search projects wired together end to end, with an architecture and threat model |
 | [repo-ai-assistant](https://github.com/akshaydhawan85/repo-ai-assistant) | Ask questions about a codebase and get answers cited to file and line |
 | [multimodal-rag](https://github.com/akshaydhawan85/multimodal-rag) | Cited search over text, tables and images with hybrid retrieval |
-| [enterprise-ai-agent-templates](https://github.com/akshaydhawan85/enterprise-ai-agent-templates) | Example agents, reusable templates (A2A agent, MCP server, MCP App, model gateway), and an eval harness |
 
 ## Connect
 
